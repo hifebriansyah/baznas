@@ -31,6 +31,8 @@ interface AppShellProps {
   subtitle?: string;
   /** On the page of one permohonan: its status, so the sidebar highlights the matching item (e.g. "mk" -> Moderasi ketua). */
   permohonanStatus?: string;
+  /** A narrow page (a form): the title and the content share one centred column of this width. */
+  narrow?: "xl" | "2xl";
 }
 
 // ─── the menu: sections (level 1, a label), items (level 2, with an icon), sub-items (level 3, text only) ───
@@ -162,8 +164,12 @@ function ItemRow({ item, perms, status }: { item: Item; perms: string[]; status?
       ? pathname === item.to
       : pathname === item.to || pathname.startsWith(`${item.to}/`)
     : childActive;
-  // only the group marked defaultOpen (Permohonan) is open by itself; the others open when clicked, on any page
-  const [open, setOpen] = useState(!!item.defaultOpen);
+  // the sidebar follows the URL: a group is open when it is marked defaultOpen (Permohonan) or when the current page is one of
+  // its sub-items; otherwise it opens when clicked
+  const [open, setOpen] = useState(!!item.defaultOpen || childActive);
+  useEffect(() => {
+    if (childActive) setOpen(true);
+  }, [childActive]);
 
   const Icon = item.icon;
   const icon = <Icon className="h-5 w-5 shrink-0 text-slate-400" />;
@@ -366,7 +372,7 @@ function Sidebar({ onNavigate, status }: { onNavigate?: () => void; status?: str
   );
 }
 
-export function AppShell({ children, title, actions, permohonanStatus }: AppShellProps) {
+export function AppShell({ children, title, actions, permohonanStatus, narrow }: AppShellProps) {
   const [drawer, setDrawer] = useState(false);
   const location = useLocation();
   const refreshCounts = usePermohonanCounts((s) => s.refresh);
@@ -418,7 +424,7 @@ export function AppShell({ children, title, actions, permohonanStatus }: AppShel
 
       {/* Page */}
       <main className="min-w-0 lg:pl-72">
-        <div className="p-4 sm:p-6 lg:p-8">
+        <div className={`p-4 sm:p-6 lg:p-8 ${narrow ? (narrow === "xl" ? "mx-auto max-w-xl" : "mx-auto max-w-2xl") : ""}`}>
           {(title || actions) && (
             <div className="mb-10 flex flex-wrap items-center justify-between gap-4">
               {title && <h1 className="text-3xl font-bold tracking-tight text-slate-950">{title}</h1>}

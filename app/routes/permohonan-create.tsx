@@ -288,8 +288,8 @@ export default function PermohonanCreatePage() {
 
   if (created) {
     return (
-      <AppShell title="Tambah Permohonan">
-        <div className="max-w-xl space-y-6 rounded-xl border border-slate-200 bg-white p-8">
+      <AppShell title="Tambah Permohonan" narrow="xl">
+        <div className="space-y-6 rounded-xl border border-slate-200 bg-white p-8">
           <p className="text-sm text-slate-700">
             Permohonan <span className="font-mono font-semibold text-slate-950">{created.no_register}</span> tersimpan, tetapi sebagian berkas gagal diunggah:
           </p>

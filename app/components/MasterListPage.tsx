@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { AppShell } from "~/components/AppShell";
 import { LoadingState } from "~/components/LoadingState";
 import { BUTTON_ADD, BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT_CLASS } from "~/components/form";
@@ -74,8 +74,8 @@ export function MasterListPage({ title, path, placeholder, used }: Props) {
   };
 
   return (
-    <AppShell title={title}>
-      <div className="max-w-2xl space-y-8">
+    <AppShell title={title} narrow="2xl">
+      <div className="space-y-8">
         {isAdmin && (
           <form onSubmit={add} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-6">
             <input
@@ -127,11 +127,12 @@ export function MasterListPage({ title, path, placeholder, used }: Props) {
                     <button
                       type="button"
                       disabled={item.dipakai > 0}
-                      title={item.dipakai > 0 ? "Sedang dipakai" : undefined}
-                      className="rounded-lg px-3 py-2 text-sm text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-500"
+                      title={item.dipakai > 0 ? "Sedang dipakai" : "Hapus"}
+                      aria-label={`Hapus ${item.nama}`}
+                      className="rounded-lg p-2.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-500"
                       onClick={() => setConfirming(item.id)}
                     >
-                      Hapus
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   ))}
               </li>

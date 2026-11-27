@@ -72,11 +72,11 @@ export default function UserFormPage() {
   const own = !isNew && me?.id === Number(id);
 
   return (
-    <AppShell title={isNew ? "Tambah User" : "Ubah User"}>
+    <AppShell title={isNew ? "Tambah User" : "Ubah User"} narrow="2xl">
       {!loaded ? (
         error ? <p className="text-sm text-rose-700">{error}</p> : <LoadingState />
       ) : (
-        <form onSubmit={submit} className="max-w-2xl space-y-8">
+        <form onSubmit={submit} className="space-y-8">
           <div className="space-y-6 rounded-xl border border-slate-200 bg-white p-7 sm:p-10">
             <Field label="Nama" htmlFor="u-nama" required>
               <input id="u-nama" className={INPUT_CLASS} value={form.name} onChange={(e) => set("name", e.target.value)} />

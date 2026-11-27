@@ -150,10 +150,11 @@ export function AttachmentGallery({
                     type="button"
                     disabled={busyId === att.id}
                     onClick={() => handleDelete(att)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-sm font-semibold text-rose-700 hover:bg-rose-600 hover:text-white"
+                    title="Hapus"
+                    aria-label={`Hapus ${att.filename}`}
+                    className="inline-flex items-center rounded-lg border border-rose-200 bg-rose-50 p-2 text-rose-700 hover:bg-rose-600 hover:text-white"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Hapus
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 )}
               </div>

@@ -69,8 +69,8 @@ export default function PermohonanModerasiPage() {
   }
 
   return (
-    <AppShell title={title} permohonanStatus={data.status}>
-      <form onSubmit={submit} className="max-w-2xl space-y-8">
+    <AppShell title={title} permohonanStatus={data.status} narrow="2xl">
+      <form onSubmit={submit} className="space-y-8">
         <div className="space-y-8 rounded-xl border border-slate-200 bg-white p-7 sm:p-10">
           <dl className="space-y-4 border-b border-slate-100 pb-8 text-sm">
             {[
