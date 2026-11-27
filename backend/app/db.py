@@ -180,7 +180,7 @@ def migrate(db: "D1 | LocalSQLite") -> None:
             ("UPDATE permohonan SET status = 'ditolak_wakil' WHERE status = 'ditolak_waka'", []),
             # the Ketua's rejection is "ditolak_ketua", to go with "ditolak_wakil" (it used to be plain "ditolak")
             ("UPDATE permohonan SET status = 'ditolak_ketua' WHERE status = 'ditolak'", []),
-            # the statuses are the codes of the workflow (aa, rw, pk, dtw, ds, dtk, ar). The first statement renames the original names,
+            # the statuses are the codes of the workflow (aa, mw, mk, dtw, ds, dtk, ar). The first statement renames the original names,
             # the second the codes of the previous release (maa, mrk, mpk, dsk, arsip); each does nothing once applied, and none renames twice
             (
                 "UPDATE permohonan SET status = CASE status"
@@ -192,6 +192,11 @@ def migrate(db: "D1 | LocalSQLite") -> None:
             (
                 "UPDATE permohonan SET status = CASE status WHEN 'maa' THEN 'aa' WHEN 'mrk' THEN 'rw' WHEN 'mpk' THEN 'pk' WHEN 'dsk' THEN 'ds' WHEN 'arsip' THEN 'ar' ELSE status END"
                 " WHERE status IN ('maa', 'mrk', 'mpk', 'dsk', 'arsip')",
+                [],
+            ),
+            # RW and PK became MW (Moderasi wakil) and MK (Moderasi ketua)
+            (
+                "UPDATE permohonan SET status = CASE status WHEN 'rw' THEN 'mw' WHEN 'pk' THEN 'mk' ELSE status END WHERE status IN ('rw', 'pk')",
                 [],
             ),
             # master data, users and ijin are for the Admin role alone now: no group or user keeps a permission for them

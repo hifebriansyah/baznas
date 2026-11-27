@@ -163,12 +163,12 @@ UPDATE permohonan SET
       THEN 'ar' ELSE 'ds' END
     WHEN 'tolak' THEN 'dtk'
     ELSE CASE (SELECT decision FROM moderasi WHERE permohonan_id = ?1 AND role = 'wakil' ORDER BY id DESC LIMIT 1)
-      WHEN 'rekomendasi' THEN 'pk'
+      WHEN 'rekomendasi' THEN 'mk'
       WHEN 'tolak' THEN 'dtw'
       ELSE CASE
         WHEN COALESCE(catatan_assessment, '') <> ''
              OR EXISTS (SELECT 1 FROM attachments WHERE permohonan_id = ?1 AND category = 'assessment')
-        THEN 'rw' ELSE 'aa' END
+        THEN 'mw' ELSE 'aa' END
     END
   END,
   updated_at = ?2
@@ -456,7 +456,7 @@ def meta(_: User):
 
 
 # The queue on the dashboard: the statuses waiting for what this user is allowed to do.
-INBOX_BY_PERMISSION = [("assessment.isi", ["aa"]), ("penyaluran.isi", ["ds"]), ("moderasi.wakil", ["rw"]), ("moderasi.ketua", ["pk", "dtw"])]
+INBOX_BY_PERMISSION = [("assessment.isi", ["aa"]), ("penyaluran.isi", ["ds"]), ("moderasi.wakil", ["mw"]), ("moderasi.ketua", ["mk", "dtw"])]
 
 
 def inbox_statuses(user: dict) -> list[str]:

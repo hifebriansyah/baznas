@@ -4,7 +4,7 @@ import { STATUS_LABELS, STATUS_SHORT } from "~/lib/constants";
 interface StatusBadgeProps {
   status: PermohonanStatus | string;
   size?: "sm" | "md";
-  /** the short code (AA, RW, ...) as tables show it; the full name is the tooltip */
+  /** the short code (AA, MW, ...) as tables show it; the full name is the tooltip */
   short?: boolean;
 }
 
@@ -13,11 +13,11 @@ const STYLES: Record<string, { badge: string; dot: string }> = {
     badge: "bg-slate-100 text-slate-700 ring-slate-200",
     dot: "bg-slate-500",
   },
-  rw: {
+  mw: {
     badge: "bg-sky-50 text-sky-800 ring-sky-200",
     dot: "bg-sky-500",
   },
-  pk: {
+  mk: {
     badge: "bg-amber-50 text-amber-800 ring-amber-200",
     dot: "bg-amber-500",
   },

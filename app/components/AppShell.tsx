@@ -29,7 +29,7 @@ interface AppShellProps {
   actions?: ReactNode;
   /** Kept so existing pages still compile; the shell no longer shows a subtitle. */
   subtitle?: string;
-  /** On the page of one permohonan: its status, so the sidebar highlights the matching item (e.g. "pk" -> Persetujuan ketua). */
+  /** On the page of one permohonan: its status, so the sidebar highlights the matching item (e.g. "mk" -> Moderasi ketua). */
   permohonanStatus?: string;
 }
 
@@ -65,10 +65,10 @@ interface Section {
 }
 
 // A number beside a status is a to-do count, so only the people who act on that status see it (it is "0" when nothing waits):
-// RW is for the Wakil to recommend, PK for the Ketua to approve, DS for whoever completes it (fills in the distribution).
+// MW is for the Wakil to moderate, MK for the Ketua to moderate, DS for whoever completes it (fills in the distribution).
 const COUNTED_STATUSES: Record<string, string> = {
-  rw: "moderasi.wakil",
-  pk: "moderasi.ketua",
+  mw: "moderasi.wakil",
+  mk: "moderasi.ketua",
   ds: "penyaluran.isi",
 };
 
@@ -84,11 +84,11 @@ const SECTIONS: Section[] = [
         defaultOpen: true,
         children: [
           { label: "Tambah", to: "/permohonan/baru", perm: "permohonan.buat" },
-          { label: "Semua", to: "/permohonan", noParam: ["status"] },
           // the workflow, by full name: waiting for the Amil, the Wakil, the Ketua; approved; rejected (by the Wakil or the Ketua); archived
-          ...["aa", "rw", "pk", "ds"].map((key) => ({ label: STATUS_LABELS[key], to: `/permohonan?status=${key}`, countKey: COUNTED_STATUSES[key] ? key : undefined, countPerm: COUNTED_STATUSES[key] })),
+          ...["aa", "mw", "mk", "ds"].map((key) => ({ label: STATUS_LABELS[key], to: `/permohonan?status=${key}`, countKey: COUNTED_STATUSES[key] ? key : undefined, countPerm: COUNTED_STATUSES[key] })),
           { label: "Ditolak", to: `/permohonan?status=${REJECTED_FILTER}` },
           { label: STATUS_LABELS.ar, to: "/permohonan?status=ar" },
+          { label: "Semua", to: "/permohonan", noParam: ["status"] },
         ],
       },
       { label: "Mustahik", icon: Users, to: "/mustahik" },

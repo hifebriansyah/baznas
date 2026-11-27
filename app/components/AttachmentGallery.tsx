@@ -92,7 +92,7 @@ export function AttachmentGallery({
   };
 
   const renderGroup = (title: string, list: AttachmentItem[], kind: "dokumen" | "media") => (
-    <div className="space-y-3">
+    <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-slate-900">
           {title}{" "}
@@ -167,7 +167,7 @@ export function AttachmentGallery({
   return (
     <div className="space-y-6">
       {/* Toolbar: Upload */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex justify-end">
         <div>
           {canEdit && (
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-800">

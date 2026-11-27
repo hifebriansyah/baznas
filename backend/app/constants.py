@@ -7,14 +7,14 @@ JENIS_KELAMIN = ["Laki-laki", "Perempuan"]
 JENIS_DANA = ["Zakat", "Infak Terikat", "Infak Tidak Terikat", "Dana Sosial Keagamaan Lainnya", "CSR"]
 
 # The flow of a permohonan; a status is the code (the short form shown in tables) and its full name (shown in the menu).
-#   aa  waiting for the Amil's assessment         rw  waiting for the Wakil's recommendation
-#   pk  waiting for the Ketua's decision          ds  approved by the Ketua
+#   aa  waiting for the Amil's assessment         mw  waiting for the Wakil's moderation
+#   mk  waiting for the Ketua's moderation          ds  approved by the Ketua
 #   dtw  rejected by the Wakil                     dtk  rejected by the Ketua
 #   ar  finished: approved, and the distribution is documented
 STATUS = {
     "aa": "Asesmen amil",
-    "rw": "Rekomendasi wakil",
-    "pk": "Persetujuan ketua",
+    "mw": "Moderasi wakil",
+    "mk": "Moderasi ketua",
     "dtw": "Ditolak wakil",
     "ds": "Disetujui",
     "dtk": "Ditolak ketua",
@@ -22,10 +22,10 @@ STATUS = {
 }
 
 # Which statuses allow which action (enforced in main.can and mirrored by the `can` flags sent to the web app).
-EDITABLE = {"aa", "rw"}
-ASSESSABLE = {"aa", "rw", "pk", "dtw"}
-WAKIL_MODERATABLE = {"rw", "pk", "dtw"}
-KETUA_MODERATABLE = {"pk", "dtw", "ds", "dtk"}
+EDITABLE = {"aa", "mw"}
+ASSESSABLE = {"aa", "mw", "mk", "dtw"}
+WAKIL_MODERATABLE = {"mw", "mk", "dtw"}
+KETUA_MODERATABLE = {"mk", "dtw", "ds", "dtk"}
 DISTRIBUTABLE = {"ds", "ar"}
 
 MEDIA_TYPES = {"image/jpeg", "image/png", "image/webp"}

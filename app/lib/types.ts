@@ -2,8 +2,8 @@ export type Role = "admin" | "amil" | "wakil" | "ketua";
 
 export type PermohonanStatus =
   | "aa"
-  | "rw"
-  | "pk"
+  | "mw"
+  | "mk"
   | "dtw"
   | "ds"
   | "dtk"

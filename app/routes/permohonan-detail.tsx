@@ -274,9 +274,10 @@ export default function PermohonanDetailPage() {
           </Row>
         </dl>
 
-        <div className="border-t border-slate-100 py-8">
-          <AttachmentGallery permohonanId={data.id} category="permohonan" attachments={data.attachments} canEdit={canEdit} onChanged={load} />
-        </div>
+      </div>
+
+      <div className="mt-6">
+        <AttachmentGallery permohonanId={data.id} category="permohonan" attachments={data.attachments} canEdit={canEdit} onChanged={load} />
       </div>
 
       <div className="no-print mt-8 flex flex-wrap items-center justify-end gap-3">
