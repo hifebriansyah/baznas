@@ -1,21 +1,103 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import {
-  FileText,
-  Users,
-  CheckCircle2,
-  Wallet,
-  ArrowRight,
-  ArrowUpRight,
-  Clock,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { LoadingState, SkeletonBlock } from "~/components/LoadingState";
+import { StackedBarChart, type Metric } from "~/components/StackedBarChart";
 import { AppShell } from "~/components/AppShell";
 import { StatusBadge } from "~/components/StatusBadge";
 import { apiFetch, useAuthStore } from "~/lib/api";
 import { formatDateShort, formatRupiah } from "~/lib/format";
-import { ROLE_LABELS, STATUS_LABELS } from "~/lib/constants";
-import type { DashboardResponse } from "~/lib/types";
+import type { DashboardCharts, DashboardResponse } from "~/lib/types";
+
+const CHARTS = [
+  { key: "program_bulan", title: "Program per Bulan", by: "bulan" },
+  { key: "asnaf_bulan", title: "Asnaf per Bulan", by: "bulan" },
+  { key: "program_kecamatan", title: "Program per Kecamatan", by: "kecamatan" },
+  { key: "asnaf_kecamatan", title: "Asnaf per Kecamatan", by: "kecamatan" },
+] as const;
+
+/** Penyaluran of finished permohonan: people helped (or Rupiah) by program and asnaf, per month and per kecamatan. */
+function Charts() {
+  const [tahun, setTahun] = useState("");
+  const [metric, setMetric] = useState<Metric>("n");
+  const [charts, setCharts] = useState<DashboardCharts | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<DashboardCharts>(`/dashboard/charts${tahun ? `?tahun=${tahun}` : ""}`)
+      .then((res) => {
+        if (!active) return;
+        setCharts(res);
+        setError(null);
+      })
+      .catch((e) => active && setError(e instanceof Error ? e.message : "Gagal memuat grafik"));
+    return () => {
+      active = false;
+    };
+  }, [tahun]);
+
+  return (
+    <section className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold text-slate-950">Penyaluran</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex rounded-lg border border-slate-300 p-1" role="radiogroup" aria-label="Ukuran">
+            {([["n", "Penerima"], ["nominal", "Nominal"]] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={metric === value}
+                onClick={() => setMetric(value)}
+                className={`rounded-md px-4 py-1.5 text-sm font-medium transition ${metric === value ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {charts && charts.tahun_list.length > 0 && (
+            <select
+              aria-label="Tahun"
+              value={charts.tahun}
+              onChange={(e) => setTahun(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-800 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 focus:outline-none"
+            >
+              {charts.tahun_list.map((y) => (
+                <option key={y}>{y}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+
+      {error && <p className="text-sm text-rose-700">{error}</p>}
+      {!charts && !error && <LoadingState />}
+      {charts && (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          {CHARTS.map((c) => (
+            <div key={c.key} className="rounded-xl border border-slate-200 bg-white p-7">
+              <h3 className="mb-6 text-base font-semibold text-slate-950">{c.title}</h3>
+              <StackedBarChart rows={charts[c.key]} metric={metric} by={c.by} tahun={charts.tahun} />
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-7">
+      <p className="text-sm text-slate-500">{label}</p>
+      <p className="mt-3 text-2xl font-semibold tracking-tight whitespace-nowrap text-slate-950">
+        {value}
+      </p>
+      {hint && <p className="mt-3 text-xs text-slate-500">{hint}</p>}
+    </div>
+  );
+}
 
 export default function DashboardPage() {
   const user = useAuthStore((s) => s.user);
@@ -46,238 +128,101 @@ export default function DashboardPage() {
   }, [user?.role]);
 
   return (
-    <AppShell
-      title="Dashboard Pendistribusian"
-      subtitle="Ringkasan eksekutif permohonan bantuan, moderasi pimpinan, dan penyaluran mustahik"
-      actions={
-        <Link
-          to="/permohonan"
-          className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800"
-        >
-          <span>Kelola Permohonan</span>
-          <ArrowUpRight className="h-4 w-4" />
-        </Link>
-      }
-    >
+    <AppShell title="Dashboard">
       {error && (
-        <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+        <div className="mb-8 rounded-xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
           {error}
         </div>
       )}
 
       {loading || !data ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((n) => (
-            <div
-              key={n}
-              className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"
-            />
+            <SkeletonBlock key={n} className="h-36" />
           ))}
         </div>
       ) : (
-        <div className="space-y-6">
-          {/* KPI Cards */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold tracking-wider text-slate-500 uppercase">
-                  Total Permohonan
-                </span>
-                <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700">
-                  <FileText className="h-5 w-5" />
-                </div>
-              </div>
-              <p className="mt-3 text-3xl font-extrabold text-slate-900">{data.totals.n}</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Mencakup {data.totals.penerima} Penerima Manfaat (PM)
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold tracking-wider text-slate-500 uppercase">
-                  Nominal Disetujui (ACC)
-                </span>
-                <div className="rounded-xl bg-amber-50 p-2.5 text-amber-700">
-                  <CheckCircle2 className="h-5 w-5" />
-                </div>
-              </div>
-              <p className="mt-3 font-mono text-xl font-extrabold text-emerald-800">
-                {formatRupiah(data.totals.disetujui)}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Keputusan akhir Ketua BAZNAS
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold tracking-wider text-slate-500 uppercase">
-                  Dana Tersalurkan
-                </span>
-                <div className="rounded-xl bg-teal-50 p-2.5 text-teal-700">
-                  <Wallet className="h-5 w-5" />
-                </div>
-              </div>
-              <p className="mt-3 font-mono text-xl font-extrabold text-teal-800">
-                {formatRupiah(data.totals.disalurkan)}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Telah dilengkapi dokumentasi penyaluran
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold tracking-wider text-slate-500 uppercase">
-                  Basis Data Mustahik
-                </span>
-                <div className="rounded-xl bg-sky-50 p-2.5 text-sky-700">
-                  <Users className="h-5 w-5" />
-                </div>
-              </div>
-              <p className="mt-3 text-3xl font-extrabold text-slate-900">{data.totals.mustahik}</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Terdaftar berdasarkan NIK unik
-              </p>
-            </div>
+        <div className="space-y-10">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Total Permohonan" value={data.totals.n} />
+            <Stat label="Nominal Disetujui" value={formatRupiah(data.totals.disetujui)} />
+            <Stat label="Dana Tersalurkan" value={formatRupiah(data.totals.disalurkan)} />
+            <Stat label="Jumlah Mustahik" value={data.totals.mustahik} hint="Berdasarkan Permohonan dan Pendaftaran Manual" />
           </div>
 
-          {/* Role Action Queue + Program Breakdown */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Role Action Queue */}
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
-                <div className="flex items-center gap-2">
-                  <Clock className="h-5 w-5 text-amber-600" />
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900">
-                      Antrean Tugas {user ? ROLE_LABELS[user.role] : ""}
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      {user?.role === "waka2"
-                        ? "Permohonan berstatus Assessment yang menunggu Rekomendasi / Tolak Wakil Ketua II"
-                        : user?.role === "ketua"
-                          ? "Permohonan yang telah dimoderasi Waka II dan menunggu ACC / Tolak Ketua"
-                          : "Permohonan yang menunggu kelengkapan Assessment atau Dokumentasi Penyaluran"}
-                    </p>
-                  </div>
-                </div>
-                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900">
-                  {data.inbox.count} Permohonan
+          <Charts />
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+            <section className="rounded-xl border border-slate-200 bg-white p-7 lg:col-span-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-semibold text-slate-950">Antrean</h2>
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
+                  {data.inbox.count}
                 </span>
               </div>
 
               {data.inbox.items.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-500">
-                  Tidak ada antrean yang menunggu tindakan pada peran ini.
-                </div>
+                <p className="py-12 text-center text-sm text-slate-500">Tidak ada antrean</p>
               ) : (
-                <div className="mt-4 divide-y divide-slate-100">
+                <ul className="mt-5 divide-y divide-slate-100">
                   {data.inbox.items.map((item) => (
-                    <div
+                    <li
                       key={item.id}
                       onClick={() => navigate(`/permohonan/${item.id}`)}
-                      className="flex cursor-pointer items-center justify-between gap-4 rounded-xl px-3 py-3 transition hover:bg-slate-50"
+                      className="-mx-3 flex cursor-pointer items-center justify-between gap-6 rounded-lg px-3 py-4 transition hover:bg-slate-50"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-emerald-800">
-                            #{item.no_register}
-                          </span>
-                          <span className="text-xs text-slate-400">•</span>
-                          <span className="truncate text-sm font-bold text-slate-900">
-                            {item.nama}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-xs text-slate-600">
-                          {item.program} — {item.perihal}
+                        <p className="truncate text-sm font-medium text-slate-950">{item.nama}</p>
+                        <p className="mt-1.5 truncate text-sm text-slate-500">
+                          {item.no_register} · {item.program}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <StatusBadge status={item.status} size="sm" />
-                        <ArrowUpRight className="h-4 w-4 text-slate-400" />
-                      </div>
-                    </div>
+                      <StatusBadge status={item.status} size="sm" short />
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
-            </div>
+            </section>
 
-            {/* Program & Status Distribution */}
-            <div className="space-y-6 lg:col-span-5">
-              <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
-                <h2 className="text-sm font-bold text-slate-900">Distribusi Program BAZNAS</h2>
-                <p className="text-xs text-slate-500">
-                  Jumlah permohonan dan akumulasi dana ACC per program
-                </p>
-                <div className="mt-4 space-y-3">
-                  {data.by_program.map((prog) => (
-                    <div
-                      key={prog.program}
-                      className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5"
-                    >
-                      <div>
-                        <p className="text-xs font-bold text-slate-900">{prog.program}</p>
-                        <p className="text-[11px] text-slate-500">{prog.n} permohonan</p>
-                      </div>
-                      <span className="font-mono text-xs font-bold text-emerald-800">
-                        {formatRupiah(prog.nominal)}
-                      </span>
+            <section className="rounded-xl border border-slate-200 bg-white p-7 lg:col-span-2">
+              <h2 className="text-base font-semibold text-slate-950">Program</h2>
+              <ul className="mt-5 divide-y divide-slate-100">
+                {data.by_program.map((prog) => (
+                  <li key={prog.program} className="flex items-center justify-between gap-4 py-4">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-950">{prog.program}</p>
+                      <p className="mt-1.5 text-sm text-slate-500">{prog.n}</p>
                     </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
-                <div className="flex items-center gap-1.5">
-                  <Sparkles className="h-4 w-4 text-emerald-700" />
-                  <h2 className="text-sm font-bold text-slate-900">Rekapitulasi Status</h2>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {Object.entries(STATUS_LABELS).map(([key, label]) => (
-                    <Link
-                      key={key}
-                      to={`/permohonan?status=${key}`}
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:bg-emerald-50"
-                    >
-                      <span>{label}</span>
-                      <span className="rounded-full bg-white px-2 py-0.5 font-mono text-xs font-bold text-slate-900 shadow-2xs">
-                        {data.by_status[key] || 0}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            </div>
+                    <span className="font-mono text-sm text-slate-700">
+                      {formatRupiah(prog.nominal)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           </div>
 
-          {/* Recent Permohonan Table */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
-            <div className="flex items-center justify-between pb-4">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">Permohonan Terbaru</h2>
-                <p className="text-xs text-slate-500">Klik baris untuk melihat detail permohonan</p>
-              </div>
+          <section className="rounded-xl border border-slate-200 bg-white">
+            <div className="flex items-center justify-between px-7 py-6">
+              <h2 className="text-base font-semibold text-slate-950">Permohonan Terbaru</h2>
               <Link
                 to="/permohonan"
-                className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-900"
+                className="inline-flex items-center gap-2 text-sm font-medium text-emerald-700 hover:text-emerald-800"
               >
-                Lihat Semua
-                <ArrowRight className="h-3.5 w-3.5" />
+                Lihat semua
+                <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
-                    <th className="py-3 pr-4">Tanggal</th>
-                    <th className="px-4 py-3">No. Register</th>
-                    <th className="px-4 py-3">Nama Pemohon</th>
-                    <th className="px-4 py-3">Program</th>
-                    <th className="px-4 py-3">Perihal</th>
-                    <th className="px-4 py-3">Nominal ACC</th>
-                    <th className="py-3 pl-4">Status</th>
+                  <tr className="border-y border-slate-200 bg-slate-50 text-slate-600">
+                    <th className="px-7 py-4 font-medium">Tanggal</th>
+                    <th className="px-4 py-4 font-medium">No. Register</th>
+                    <th className="px-4 py-4 font-medium">Pemohon</th>
+                    <th className="px-4 py-4 font-medium">Program</th>
+                    <th className="px-4 py-4 font-medium">Nominal</th>
+                    <th className="px-7 py-4 font-medium">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -285,33 +230,26 @@ export default function DashboardPage() {
                     <tr
                       key={row.id}
                       onClick={() => navigate(`/permohonan/${row.id}`)}
-                      className="cursor-pointer transition hover:bg-emerald-50/50"
+                      className="cursor-pointer transition hover:bg-slate-50"
                     >
-                      <td className="py-3 pr-4 whitespace-nowrap text-xs text-slate-600">
+                      <td className="px-7 py-5 whitespace-nowrap text-slate-600">
                         {formatDateShort(row.tanggal)}
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs font-bold text-slate-900">
-                        {row.no_register}
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-slate-900">{row.nama}</td>
-                      <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-700">
-                        {row.program}
-                      </td>
-                      <td className="max-w-xs truncate px-4 py-3 text-xs text-slate-600">
-                        {row.perihal}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap font-mono text-xs font-semibold text-slate-800">
+                      <td className="px-4 py-5 font-mono text-slate-950">{row.no_register}</td>
+                      <td className="px-4 py-5 font-medium text-slate-950">{row.nama}</td>
+                      <td className="px-4 py-5 whitespace-nowrap text-slate-700">{row.program}</td>
+                      <td className="px-4 py-5 whitespace-nowrap font-mono text-slate-700">
                         {formatRupiah(row.nominal_acc ?? row.nominal_rekomendasi)}
                       </td>
-                      <td className="py-3 pl-4 whitespace-nowrap">
-                        <StatusBadge status={row.status} size="sm" />
+                      <td className="px-7 py-5 whitespace-nowrap">
+                        <StatusBadge status={row.status} size="sm" short />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
+          </section>
         </div>
       )}
     </AppShell>

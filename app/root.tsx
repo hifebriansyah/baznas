@@ -10,7 +10,7 @@ import {
   useNavigate,
 } from "react-router";
 import type { Route } from "./+types/root";
-import { useAuthStore, switchRoleQuick } from "~/lib/api";
+import { useAuthStore, switchRoleQuick, refreshUser } from "~/lib/api";
 import { ICON_VERSION } from "~/lib/icon-version.generated";
 import "./styles/app.css";
 
@@ -19,7 +19,7 @@ const BASE = import.meta.env.BASE_URL;
 const SITE = "https://baznas.situs.id"; // the public address: the share image must be an absolute address
 const TITLE = "Pendis BAZNAS — Aplikasi Pendistribusian ZIS";
 const DESCRIPTION =
-  "Sistem informasi registrasi permohonan bantuan, assessment lapangan, moderasi pimpinan, dan dokumentasi penyaluran mustahik BAZNAS.";
+  "Sistem informasi registrasi permohonan bantuan, asesmen lapangan, moderasi pimpinan, dan dokumentasi penyaluran mustahik BAZNAS.";
 const V = `?v=${ICON_VERSION}`; // changes when the logo changes, so browsers fetch the new icons (scripts/make_icons.py)
 
 export const meta: Route.MetaFunction = () => [
@@ -58,7 +58,7 @@ export const links: Route.LinksFunction = () => [
   },
   {
     rel: "stylesheet",
-    href: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
+    href: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Montserrat:wght@400;500;600;700;800&display=swap",
   },
 ];
 
@@ -93,6 +93,12 @@ export default function App() {
   useEffect(() => {
     hydrate();
   }, [hydrate]);
+
+  // once per visit, pick up the permissions as they are now
+  useEffect(() => {
+    if (hydrated && token) refreshUser();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;

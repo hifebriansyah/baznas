@@ -21,7 +21,11 @@ function readStoredSession(): SessionData | null {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SessionData;
-    if (parsed?.token && parsed?.user?.role) return parsed;
+    if (parsed?.token && parsed?.user?.role) {
+      // a session saved before ijin existed has no permissions yet; refreshUser() fills them in
+      if (!Array.isArray(parsed.user.permissions)) parsed.user.permissions = [];
+      return parsed;
+    }
     return null;
   } catch {
     return null;
@@ -160,4 +164,16 @@ export async function fetchAttachmentBlobUrl(attachmentId: number): Promise<stri
   }
   const blob = await res.blob();
   return URL.createObjectURL(blob);
+}
+
+/** Re-reads who the user is and what they may do (a change on the Ijin page applies without logging in again). */
+export async function refreshUser(): Promise<void> {
+  const { token, setSession, logout } = useAuthStore.getState();
+  if (!token) return;
+  try {
+    setSession(token, await apiFetch<AuthUser>("/auth/me"));
+  } catch (e) {
+    // the session is no longer valid (expired, or the account is gone): back to the login page
+    if (e instanceof Error && /Sesi berakhir/i.test(e.message)) logout();
+  }
 }

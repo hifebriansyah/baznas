@@ -6,7 +6,7 @@ import base64
 from pathlib import Path
 
 from .auth import hash_password
-from .db import SCHEMA, get_db
+from .db import SCHEMA, get_db, migrate
 from .main import refresh
 
 # Minimal valid 1x1 emerald PNG and minimal valid PDF for sample attachments
@@ -27,7 +27,7 @@ def apply_schema() -> None:
     cleaned = "\n".join(line for line in SCHEMA.splitlines() if not line.strip().startswith("--"))
     statements = [s.strip() for s in cleaned.split(";") if s.strip()]
     db.batch([(s, []) for s in statements])
-    db.query("DROP TABLE IF EXISTS t")
+    migrate(db)
 
 
 def seed_data() -> None:
@@ -40,8 +40,9 @@ def seed_data() -> None:
 
     pwd = hash_password("baznas123")
     users = [
+        ("admin", "Administrator", "admin", pwd),
         ("amil", "Ahmad Fauzi (Amil Pelaksana)", "amil", pwd),
-        ("waka2", "H. Ridwan Kamil, M.Ag (Wakil Ketua II)", "waka2", pwd),
+        ("wakil", "H. Ridwan Kamil, M.Ag (Wakil)", "wakil", pwd),
         ("ketua", "KH. Abdullah Gymnastiar (Ketua BAZNAS)", "ketua", pwd),
     ]
     for u in users:
@@ -53,8 +54,8 @@ def seed_data() -> None:
     user_rows = {r["role"]: r for r in db.query("SELECT id, name, role FROM users")}
     amil_id = user_rows["amil"]["id"]
     amil_name = user_rows["amil"]["name"]
-    waka_id = user_rows["waka2"]["id"]
-    waka_name = user_rows["waka2"]["name"]
+    wakil_id = user_rows["wakil"]["id"]
+    wakil_name = user_rows["wakil"]["name"]
     ketua_id = user_rows["ketua"]["id"]
     ketua_name = user_rows["ketua"]["name"]
 
@@ -219,8 +220,8 @@ def seed_data() -> None:
             "catatan": "Atap masjid mengalami kebocoran di 4 titik utama dan instalasi air tempat wudhu rusak pasca gempa ringan. Jamaah aktif sekitar 120 warga.",
             "att_assessment": [("RAB_Renovasi_Masjid.pdf", "dokumen", "application/pdf", SAMPLE_PDF), ("Dokumentasi_Kondisi_Atap.png", "media", "image/png", SAMPLE_PNG)],
             "moderasi": [
-                ("waka2", "rekomendasi", 60000000, "RAB rasional dan manfaat langsung bagi jamaah luas. Direkomendasikan dibantu Rp 60.000.000.", "2026-09-14T03:12:54Z"),
-                ("ketua", "acc", 60000000, "Disetujui sesuai rekomendasi Wakil Ketua II. Segera jadwalkan penyaluran bertahap.", "2026-09-15T02:00:12Z"),
+                ("wakil", "rekomendasi", 60000000, "RAB rasional dan manfaat langsung bagi jamaah luas. Direkomendasikan dibantu Rp 60.000.000.", "2026-09-14T03:12:54Z"),
+                ("ketua", "acc", 60000000, "Disetujui sesuai rekomendasi Wakil. Segera jadwalkan penyaluran bertahap.", "2026-09-15T02:00:12Z"),
             ],
             "jenis_dana": None,
             "tanggal_penyaluran": None,
@@ -237,7 +238,7 @@ def seed_data() -> None:
             "catatan": "Anak pemohon kelas XII SMK terancam tidak dapat mengikuti ujian akhir karena tunggakan SPP 10 bulan. Pemohon adalah orang tua tunggal.",
             "att_assessment": [("Surat_Tagihan_Sekolah.pdf", "dokumen", "application/pdf", SAMPLE_PDF)],
             "moderasi": [
-                ("waka2", "rekomendasi", 7000000, "Prioritas pendidikan keluarga dhuafa. Direkomendasikan penuh sesuai tagihan sekolah.", "2026-09-14T04:30:00Z"),
+                ("wakil", "rekomendasi", 7000000, "Prioritas pendidikan keluarga dhuafa. Direkomendasikan penuh sesuai tagihan sekolah.", "2026-09-14T04:30:00Z"),
             ],
             "jenis_dana": None,
             "tanggal_penyaluran": None,
@@ -254,7 +255,7 @@ def seed_data() -> None:
             "catatan": "Pemohon mengalami stroke ringan dan membutuhkan kursi roda untuk mobilitas harian serta kontrol rutin ke puskesmas.",
             "att_assessment": [("Resume_Medis_RSUD.pdf", "dokumen", "application/pdf", SAMPLE_PDF), ("Foto_Kondisi_Mustahik.png", "media", "image/png", SAMPLE_PNG)],
             "moderasi": [
-                ("waka2", "rekomendasi", 2500000, "Kebutuhan mendesak alat bantu kesehatan.", "2026-09-12T08:15:00Z"),
+                ("wakil", "rekomendasi", 2500000, "Kebutuhan mendesak alat bantu kesehatan.", "2026-09-12T08:15:00Z"),
                 ("ketua", "acc", 2500000, "ACC pengadaan kursi roda.", "2026-09-13T01:40:00Z"),
             ],
             "jenis_dana": "Zakat",
@@ -287,7 +288,7 @@ def seed_data() -> None:
             "catatan": "Bengkel darurat di pinggir jalan raya memiliki pelanggan tetap namun peralatan banyak yang meminjam.",
             "att_assessment": [("Daftar_Alat_Bengkel.pdf", "dokumen", "application/pdf", SAMPLE_PDF), ("Foto_Lokasi_Usaha.png", "media", "image/png", SAMPLE_PNG)],
             "moderasi": [
-                ("waka2", "rekomendasi", 18000000, "Usaha prospektif untuk kemandirian keluarga.", "2026-09-10T09:00:00Z"),
+                ("wakil", "rekomendasi", 18000000, "Usaha prospektif untuk kemandirian keluarga.", "2026-09-10T09:00:00Z"),
                 ("ketua", "acc", 20000000, "Disetujui Rp 20.000.000 agar mencakup kompresor standar industri.", "2026-09-11T03:20:00Z"),
             ],
             "jenis_dana": "Infak Tidak Terikat",
@@ -305,8 +306,8 @@ def seed_data() -> None:
             "catatan": "Setelah diverifikasi, pinjaman berasal dari lembaga komersial untuk keperluan non-produktif yang tidak masuk kriteria gharim syar'i.",
             "att_assessment": [("Hasil_Verifikasi_Lapangan.pdf", "dokumen", "application/pdf", SAMPLE_PDF)],
             "moderasi": [
-                ("waka2", "tolak", None, "Pinjaman bersifat konsumtif dan tidak memenuhi syarat asnaf gharim.", "2026-09-09T10:15:00Z"),
-                ("ketua", "tolak", None, "Ditolak sesuai hasil verifikasi lapangan dan pertimbangan Wakil Ketua II.", "2026-09-10T02:10:00Z"),
+                ("wakil", "tolak", None, "Pinjaman bersifat konsumtif dan tidak memenuhi syarat asnaf gharim.", "2026-09-09T10:15:00Z"),
+                ("ketua", "tolak", None, "Ditolak sesuai hasil verifikasi lapangan dan pertimbangan Wakil.", "2026-09-10T02:10:00Z"),
             ],
             "jenis_dana": None,
             "tanggal_penyaluran": None,
@@ -372,8 +373,8 @@ def seed_data() -> None:
             )
 
         for role, decision, nominal, catatan, created_at in spec["moderasi"]:
-            uid = waka_id if role == "waka2" else ketua_id
-            uname = waka_name if role == "waka2" else ketua_name
+            uid = wakil_id if role == "wakil" else ketua_id
+            uname = wakil_name if role == "wakil" else ketua_name
             db.query(
                 """INSERT INTO moderasi (permohonan_id, role, decision, nominal, catatan, user_id, user_name, created_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -382,3 +383,6 @@ def seed_data() -> None:
 
         sql, params = refresh(pid)
         db.query(sql, params)
+
+    # link every seeded permohonan to its person (the many-recipients model) once the rows exist
+    migrate(db)

@@ -1,22 +1,3 @@
-export const ASNAF_OPTIONS = [
-  "Fakir",
-  "Miskin",
-  "Amil",
-  "Mualaf",
-  "Riqab",
-  "Gharim",
-  "Fisabilillah",
-  "Ibnu Sabil",
-] as const;
-
-export const PROGRAM_OPTIONS = [
-  "Cianjur Makmur",
-  "Cianjur Takwa",
-  "Cianjur Cerdas",
-  "Cianjur Sehat",
-  "Cianjur Peduli",
-] as const;
-
 export const JENIS_DANA_OPTIONS = [
   "Zakat",
   "Infak Terikat",
@@ -27,18 +8,34 @@ export const JENIS_DANA_OPTIONS = [
 
 export const JENIS_KELAMIN_OPTIONS = ["Laki-laki", "Perempuan"] as const;
 
+/** The flow of a permohonan, by the full name (menus, details, filters). */
 export const STATUS_LABELS: Record<string, string> = {
-  diajukan: "Diajukan",
-  assessment: "Assessment",
-  rekomendasi: "ACC Wakil Ketua",
-  ditolak_waka: "Ditolak Wakil Ketua",
-  acc: "ACC Ketua",
-  ditolak: "Ditolak",
-  selesai: "Selesai",
+  aa: "Asesmen amil",
+  rw: "Rekomendasi wakil",
+  pk: "Persetujuan ketua",
+  dtw: "Ditolak wakil",
+  ds: "Disetujui",
+  dtk: "Ditolak ketua",
+  ar: "Arsip",
 };
 
+/** The same statuses, short: what a table shows (the full name appears when the badge is hovered). */
+export const STATUS_SHORT: Record<string, string> = {
+  aa: "AA",
+  rw: "RW",
+  pk: "PK",
+  dtw: "DTW",
+  ds: "DS",
+  dtk: "DTK",
+  ar: "AR",
+};
+
+/** Both rejections as one filter value: "Ditolak" in the menu and the filter. */
+export const REJECTED_FILTER = "dtw,dtk";
+
 export const ROLE_LABELS: Record<string, string> = {
-  amil: "Amil Pelaksana",
-  waka2: "Wakil Ketua II",
-  ketua: "Ketua BAZNAS",
+  admin: "Admin",
+  amil: "Amil",
+  wakil: "Wakil",
+  ketua: "Ketua",
 };

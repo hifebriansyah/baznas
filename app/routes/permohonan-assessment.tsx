@@ -1,7 +1,9 @@
+import { BUTTON_SECONDARY } from "~/components/form";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { ArrowLeft, Save, Pencil } from "lucide-react";
+import { Save, Pencil } from "lucide-react";
 import { AppShell } from "~/components/AppShell";
+import { LoadingState } from "~/components/LoadingState";
 import { StatusBadge } from "~/components/StatusBadge";
 import { AttachmentGallery } from "~/components/AttachmentGallery";
 import { apiFetch, useAuthStore } from "~/lib/api";
@@ -30,7 +32,7 @@ export default function PermohonanAssessmentPage() {
         setError(null);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : "Gagal memuat assessment");
+        setError(err instanceof Error ? err.message : "Gagal memuat asesmen");
       })
       .finally(() => {
         setLoading(false);
@@ -56,7 +58,7 @@ export default function PermohonanAssessmentPage() {
       setIsEditingNote(false);
       setSavedBanner(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menyimpan catatan assessment");
+      setError(err instanceof Error ? err.message : "Gagal menyimpan catatan asesmen");
     } finally {
       setSavingNote(false);
     }
@@ -64,49 +66,48 @@ export default function PermohonanAssessmentPage() {
 
   if (loading || !data) {
     return (
-      <AppShell title="Detail Assessment">
-        <div className="h-80 animate-pulse rounded-3xl border border-slate-200 bg-white p-8" />
+      <AppShell title="Detail Asesmen">
+        <LoadingState />
       </AppShell>
     );
   }
 
-  const canAssess = user?.role === "amil" && data.can.assess;
+  const canAssess = data.can.assess;
 
   return (
     <AppShell
-      title="Detail Assessment Lapangan"
-      subtitle={`Verifikasi kelayakan permohonan bantuan #${data.no_register}`}
+      permohonanStatus={data.status}
+      title="Asesmen"
       actions={
         <div className="flex items-center gap-3">
           <StatusBadge status={data.status} />
           <Link
             to={`/permohonan/${data.id}`}
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+            className={BUTTON_SECONDARY}
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Kembali ke Detail</span>
+            Kembali
           </Link>
         </div>
       }
     >
       {error && (
-        <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
           {error}
         </div>
       )}
       {savedBanner && (
-        <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900">
-          Catatan assessment berhasil disimpan.
+        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+          Catatan asesmen berhasil disimpan.
         </div>
       )}
 
       {/* Main Card matching `detail assessment.png` */}
-      <div className="space-y-8 rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+      <div className="space-y-8 rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
         {/* Header Info: No. Register & Nama */}
         <div className="grid max-w-md grid-cols-3 gap-y-2 border-b border-slate-100 pb-5 text-sm">
-          <span className="font-bold text-slate-900">No. Register</span>
-          <span className="col-span-2 font-mono font-bold text-slate-900">{data.no_register}</span>
-          <span className="font-bold text-slate-900">Nama</span>
+          <span className="font-semibold text-slate-900">No. Register</span>
+          <span className="col-span-2 font-mono font-semibold text-slate-900">{data.no_register}</span>
+          <span className="font-semibold text-slate-900">Nama</span>
           <span className="col-span-2 font-semibold text-slate-900">{data.nama}</span>
         </div>
 
@@ -114,7 +115,7 @@ export default function PermohonanAssessmentPage() {
         <div className="space-y-2.5">
           <label
             htmlFor="catatan-assessment"
-            className="block text-sm font-bold text-slate-900"
+            className="block text-sm font-semibold text-slate-900"
           >
             Catatan
           </label>
@@ -125,8 +126,8 @@ export default function PermohonanAssessmentPage() {
               disabled={!canAssess || !isEditingNote}
               value={catatan}
               onChange={(e) => setCatatan(e.target.value)}
-              placeholder="Catatan Assessment.."
-              className="flex-1 rounded-2xl border border-slate-300 bg-white p-4 text-sm leading-relaxed text-slate-900 shadow-2xs transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none disabled:bg-slate-50 disabled:text-slate-700"
+              placeholder="Catatan asesmen.."
+              className="flex-1 rounded-xl border border-slate-300 bg-white p-4 text-sm leading-relaxed text-slate-900 shadow-2xs transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none disabled:bg-slate-50 disabled:text-slate-700"
             />
             {canAssess && (
               <div className="flex shrink-0 flex-row gap-2 sm:flex-col">
@@ -134,7 +135,7 @@ export default function PermohonanAssessmentPage() {
                   type="button"
                   disabled={savingNote || !isEditingNote}
                   onClick={handleSaveNote}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-700 px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800 disabled:bg-slate-200 disabled:text-slate-500"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-800 disabled:bg-slate-200 disabled:text-slate-500"
                 >
                   <Save className="h-3.5 w-3.5" />
                   <span>{savingNote ? "..." : "Simpan"}</span>
@@ -143,7 +144,7 @@ export default function PermohonanAssessmentPage() {
                   type="button"
                   disabled={isEditingNote}
                   onClick={() => setIsEditingNote(true)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-5 py-2 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-5 py-2 text-sm font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:opacity-50"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                   <span>Ubah</span>
@@ -153,7 +154,7 @@ export default function PermohonanAssessmentPage() {
           </div>
         </div>
 
-        {/* Dokumen & Media Section with Tiles / List toggle */}
+        {/* Dokumen & Media Section */}
         <AttachmentGallery
           permohonanId={data.id}
           category="assessment"

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { AsnafBadge } from "./AsnafBadge";
-import { ASNAF_OPTIONS } from "~/lib/constants";
+const ASNAF_OPTIONS = ["Fakir", "Miskin", "Gharim", "Fisabilillah", "Mualaf", "Riqob", "Ibnu Sabil", "Bukan Asnaf"];
 
 const meta: Meta<typeof AsnafBadge> = {
   title: "Components/AsnafBadge",

@@ -13,13 +13,13 @@ type Story = StoryObj<typeof StatusBadge>;
 export const AllStatuses: Story = {
   render: () => (
     <div className="flex flex-wrap items-center gap-3 p-4">
-      <StatusBadge status="diajukan" />
-      <StatusBadge status="assessment" />
-      <StatusBadge status="rekomendasi" />
-      <StatusBadge status="ditolak_waka" />
-      <StatusBadge status="acc" />
-      <StatusBadge status="ditolak" />
-      <StatusBadge status="selesai" />
+      <StatusBadge status="aa" />
+      <StatusBadge status="rw" />
+      <StatusBadge status="pk" />
+      <StatusBadge status="dtw" />
+      <StatusBadge status="ds" />
+      <StatusBadge status="dtk" />
+      <StatusBadge status="ar" />
     </div>
   ),
 };

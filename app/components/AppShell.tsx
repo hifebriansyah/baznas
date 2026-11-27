@@ -1,17 +1,24 @@
-import { useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 import {
   LayoutDashboard,
   FileText,
   Users,
-  CircleUserRound,
+  Database,
+  UserCog,
+  ShieldCheck,
   LogOut,
+  Check,
+  ChevronDown,
+  ChevronsUpDown,
+  Menu,
   X,
-  Sparkles,
+  type LucideIcon,
 } from "lucide-react";
 import { useAuthStore, switchRoleQuick } from "~/lib/api";
 import { ICON_VERSION } from "~/lib/icon-version.generated";
-import { ROLE_LABELS } from "~/lib/constants";
+import { REJECTED_FILTER, ROLE_LABELS, STATUS_LABELS } from "~/lib/constants";
+import { usePermohonanCounts } from "~/lib/use-counts";
 import type { Role } from "~/lib/types";
 
 const LOGO_MARK = `${import.meta.env.BASE_URL}logo-mark.png?v=${ICON_VERSION}`;
@@ -19,250 +26,408 @@ const LOGO_MARK = `${import.meta.env.BASE_URL}logo-mark.png?v=${ICON_VERSION}`;
 interface AppShellProps {
   children: ReactNode;
   title?: string;
-  subtitle?: string;
   actions?: ReactNode;
+  /** Kept so existing pages still compile; the shell no longer shows a subtitle. */
+  subtitle?: string;
+  /** On the page of one permohonan: its status, so the sidebar highlights the matching item (e.g. "pk" -> Persetujuan ketua). */
+  permohonanStatus?: string;
 }
 
-const NAV_ITEMS = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/permohonan", label: "Permohonan", icon: FileText, end: false },
-  { to: "/mustahik", label: "Mustahik", icon: Users, end: false },
+// ─── the menu: sections (level 1, a label), items (level 2, with an icon), sub-items (level 3, text only) ───
+interface Leaf {
+  label: string;
+  /** a path, optionally with a query ("/permohonan?status=acc") */
+  to: string;
+  /** the permission needed to see it (Ijin page) */
+  perm?: string;
+  /** a status: the number of permohonan in it is shown beside the link, but only to someone who has `countPerm` */
+  countKey?: string;
+  countPerm?: string;
+  /** query parameters that must NOT be present for this link to be the current page ("Semua": no status filter) */
+  noParam?: string[];
+}
+interface Item {
+  label: string;
+  icon: LucideIcon;
+  /** an item with children but no `to` only opens and closes */
+  to?: string;
+  end?: boolean;
+  perm?: string;
+  /** opens by itself when the page loads; the others stay closed until the current page is inside them or they are clicked */
+  defaultOpen?: boolean;
+  children?: Leaf[];
+}
+interface Section {
+  label?: string;
+  /** only the Admin role sees this section */
+  adminOnly?: boolean;
+  items: Item[];
+}
+
+// A number beside a status is a to-do count, so only the people who act on that status see it (it is "0" when nothing waits):
+// RW is for the Wakil to recommend, PK for the Ketua to approve, DS for whoever completes it (fills in the distribution).
+const COUNTED_STATUSES: Record<string, string> = {
+  rw: "moderasi.wakil",
+  pk: "moderasi.ketua",
+  ds: "penyaluran.isi",
+};
+
+const SECTIONS: Section[] = [
+  { items: [{ label: "Dashboard", icon: LayoutDashboard, to: "/", end: true }] },
+  {
+    label: "Pendistribusian",
+    items: [
+      {
+        label: "Permohonan",
+        icon: FileText,
+        to: "/permohonan",
+        defaultOpen: true,
+        children: [
+          { label: "Tambah", to: "/permohonan/baru", perm: "permohonan.buat" },
+          { label: "Semua", to: "/permohonan", noParam: ["status"] },
+          // the workflow, by full name: waiting for the Amil, the Wakil, the Ketua; approved; rejected (by the Wakil or the Ketua); archived
+          ...["aa", "rw", "pk", "ds"].map((key) => ({ label: STATUS_LABELS[key], to: `/permohonan?status=${key}`, countKey: COUNTED_STATUSES[key] ? key : undefined, countPerm: COUNTED_STATUSES[key] })),
+          { label: "Ditolak", to: `/permohonan?status=${REJECTED_FILTER}` },
+          { label: STATUS_LABELS.ar, to: "/permohonan?status=ar" },
+        ],
+      },
+      { label: "Mustahik", icon: Users, to: "/mustahik" },
+    ],
+  },
+  {
+    label: "Administratif",
+    adminOnly: true,
+    items: [
+      {
+        label: "Master Data",
+        icon: Database,
+        children: [
+          { label: "Program", to: "/master/program" },
+          { label: "Asnaf", to: "/master/asnaf" },
+          { label: "Jenis Dana", to: "/master/jenis-dana" },
+        ],
+      },
+      { label: "User", icon: UserCog, to: "/user" },
+      { label: "Ijin", icon: ShieldCheck, to: "/izin" },
+    ],
+  },
 ];
 
-const ROLES: Role[] = ["amil", "waka2", "ketua"];
+const ROLES: Role[] = ["admin", "amil", "wakil", "ketua"];
 
-export function AppShell({ children, title, subtitle, actions }: AppShellProps) {
+function initials(name?: string) {
+  if (!name) return "?";
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+}
+
+/** "Ahmad Fauzi (Amil Pelaksana)" -> "Ahmad Fauzi": the role is shown on its own line. */
+function plainName(name?: string) {
+  return (name ?? "").replace(/\s*\(.*\)\s*$/, "").trim();
+}
+
+/** Is this sub-item the page being shown? A query in `to` (a status) must match too. */
+/** The pages of one permohonan (detail, asesmen, penyaluran, riwayat, penerima, keputusan), not the list or the new form. */
+const PERMOHONAN_PAGE = /^\/permohonan\/\d+(\/|$)/;
+
+function leafActive(leaf: Leaf, pathname: string, search: string, status?: string) {
+  const [path, query = ""] = leaf.to.split("?");
+  // on a permohonan's own page the item of its status is the current one, whichever way it was reached
+  if (status && PERMOHONAN_PAGE.test(pathname)) {
+    const wanted = new URLSearchParams(query).get("status");
+    return !!wanted && wanted.split(",").includes(status);
+  }
+  if (pathname !== path) return false;
+  const want = new URLSearchParams(query);
+  const have = new URLSearchParams(search);
+  if (leaf.noParam?.some((k) => have.has(k))) return false;
+  for (const [k, v] of want) if (have.get(k) !== v) return false;
+  return true;
+}
+
+const rowBase = "flex items-center rounded-lg text-sm font-medium transition-colors";
+const rowTone = (active: boolean) => (active ? "bg-slate-100 text-emerald-700" : "text-slate-700 hover:bg-slate-100 hover:text-slate-900");
+
+function ItemRow({ item, perms, status }: { item: Item; perms: string[]; status?: string }) {
+  const { pathname, search } = useLocation();
+  const counts = usePermohonanCounts((s) => s.counts);
+  const children = (item.children ?? []).filter((c) => !c.perm || perms.includes(c.perm));
+  const childActive = children.some((c) => leafActive(c, pathname, search, status));
+  const within = item.to
+    ? item.end
+      ? pathname === item.to
+      : pathname === item.to || pathname.startsWith(`${item.to}/`)
+    : childActive;
+  // only the group marked defaultOpen (Permohonan) is open by itself; the others open when clicked, on any page
+  const [open, setOpen] = useState(!!item.defaultOpen);
+
+  const Icon = item.icon;
+  const icon = <Icon className="h-5 w-5 shrink-0 text-slate-400" />;
+
+  // a plain item: one link
+  if (children.length === 0) {
+    return (
+      <Link to={item.to!} className={`${rowBase} gap-3.5 px-4 py-3 ${rowTone(within)}`}>
+        {icon}
+        {item.label}
+      </Link>
+    );
+  }
+
+  // an item that opens: highlighted itself only when none of its sub-items is the current page; a closed group shows that the
+  // current page is inside it
+  const self = (within && !childActive) || (!open && childActive);
+  return (
+    <div>
+      {item.to ? (
+        <div className={`${rowBase} ${rowTone(self)}`}>
+          <Link to={item.to} onClick={() => setOpen(true)} className="flex flex-1 items-center gap-3.5 py-3 pl-4">
+            {icon}
+            {item.label}
+          </Link>
+          <button
+            type="button"
+            aria-label={`${open ? "Tutup" : "Buka"} ${item.label}`}
+            aria-expanded={open}
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen((v) => !v);
+            }}
+            className="px-4 py-3 text-slate-400"
+          >
+            <ChevronDown className={`h-4 w-4 transition-transform ${open ? "" : "-rotate-90"}`} />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen((v) => !v);
+          }}
+          className={`${rowBase} w-full justify-between px-4 py-3 ${rowTone(self)}`}
+        >
+          <span className="flex items-center gap-3.5">
+            {icon}
+            {item.label}
+          </span>
+          <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform ${open ? "" : "-rotate-90"}`} />
+        </button>
+      )}
+
+      {open && (
+        <div className="mt-1 ml-[1.625rem] space-y-0.5 border-l border-slate-200 pl-3">
+          {children.map((c) => (
+            <Link
+              key={c.to}
+              to={c.to}
+              className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+                leafActive(c, pathname, search, status) ? "bg-slate-100 font-medium text-emerald-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              {c.label}
+              {c.countKey && c.countPerm && perms.includes(c.countPerm) && (
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono text-xs font-semibold ${
+                    (counts[c.countKey] ?? 0) > 0 ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-400"
+                  }`}
+                >
+                  {counts[c.countKey] ?? 0}
+                </span>
+              )}
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProfileMenu() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [switchingRole, setSwitchingRole] = useState<Role | null>(null);
+  const [open, setOpen] = useState(false);
+  const [switching, setSwitching] = useState<Role | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
 
-  const handleRoleSwitch = async (role: Role) => {
-    if (user?.role === role || switchingRole) return;
-    setSwitchingRole(role);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  if (!user) return null;
+
+  const switchRole = async (role: Role) => {
+    if (user.role === role || switching) return;
+    setSwitching(role);
     try {
       await switchRoleQuick(role);
     } catch {
       // ignore error
     } finally {
-      setSwitchingRole(null);
+      setSwitching(null);
     }
   };
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-emerald-950 text-emerald-50">
-      <div>
-        {/* Brand Header */}
-        <div className="flex items-center gap-3 border-b border-emerald-900/80 px-6 py-5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-inner ring-1 ring-amber-400/40">
-            <img src={LOGO_MARK} alt="Logo BAZNAS" className="h-full w-full object-contain" />
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-base font-extrabold tracking-tight text-white">BAZNAS</span>
-              <span className="rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-amber-300 uppercase">
-                Pendis
-              </span>
-            </div>
-            <p className="text-xs text-emerald-300/80">Sistem Pendistribusian ZIS</p>
-          </div>
+  return (
+    <div className="relative border-t border-slate-200 p-4" ref={ref}>
+      {open && (
+        <div className="absolute inset-x-4 bottom-full z-50 mb-2 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+          <div className="px-3 py-1.5 text-xs font-medium text-slate-500">Peran</div>
+          {ROLES.map((r) => (
+            <button
+              key={r}
+              type="button"
+              disabled={switching !== null}
+              onClick={() => switchRole(r)}
+              className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+            >
+              <span>{ROLE_LABELS[r]}</span>
+              {user.role === r && <Check className="h-4 w-4 text-emerald-600" />}
+            </button>
+          ))}
+          <div className="my-1.5 border-t border-slate-100" />
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              navigate("/login");
+            }}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-rose-600 transition hover:bg-rose-50"
+          >
+            <LogOut className="h-4 w-4" />
+            Keluar
+          </button>
         </div>
+      )}
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 rounded-xl p-2.5 text-left transition hover:bg-slate-50"
+      >
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-950 text-xs font-semibold text-white">
+            {initials(plainName(user.name))}
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-sm font-semibold text-slate-950">{plainName(user.name)}</span>
+            <span className="mt-0.5 truncate text-xs text-slate-500">{ROLE_LABELS[user.role]}</span>
+          </span>
+        </span>
+        <ChevronsUpDown className="h-4 w-4 shrink-0 text-slate-400" />
+      </button>
+    </div>
+  );
+}
 
-        {/* Navigation Links matching Wireframe Sidebar */}
-        <nav className="mt-6 space-y-2 px-4" aria-label="Menu Utama">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3.5 rounded-2xl px-4 py-3 text-sm font-semibold transition-all ${
-                    isActive
-                      ? "bg-white text-emerald-950 shadow-md ring-2 ring-amber-400/80"
-                      : "bg-emerald-900/40 text-emerald-100/90 hover:bg-emerald-900/80 hover:text-white"
-                  }`
-                }
-              >
-                <Icon className="h-5 w-5 shrink-0" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
-        </nav>
-
-        {/* Interactive POV Role Switcher */}
-        <div className="mx-4 mt-8 rounded-2xl border border-emerald-800/80 bg-emerald-900/40 p-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-amber-300 uppercase">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Simulasi Peran (POV)</span>
-          </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-emerald-200/80">
-            Uji alur Amil, Rekomendasi Waka II, hingga ACC Ketua dengan satu klik:
-          </p>
-          <div className="mt-2.5 grid grid-cols-1 gap-1.5">
-            {ROLES.map((r) => {
-              const active = user?.role === r;
-              return (
-                <button
-                  key={r}
-                  type="button"
-                  disabled={switchingRole !== null}
-                  onClick={() => handleRoleSwitch(r)}
-                  className={`flex items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
-                    active
-                      ? "bg-amber-400 text-slate-950 shadow-xs"
-                      : "bg-emerald-950/60 text-emerald-100 hover:bg-emerald-800/70"
-                  }`}
-                >
-                  <span>{ROLE_LABELS[r]}</span>
-                  {active && (
-                    <span className="rounded-full bg-slate-950/15 px-1.5 py-0.5 text-[10px] font-bold">
-                      Aktif
-                    </span>
-                  )}
-                  {switchingRole === r && <span className="text-[10px]">...</span>}
-                </button>
-              );
-            })}
-          </div>
+function Sidebar({ onNavigate, status }: { onNavigate?: () => void; status?: string }) {
+  const perms = useAuthStore((s) => s.user?.permissions) ?? [];
+  const isAdmin = useAuthStore((s) => s.user?.role === "admin");
+  return (
+    <div className="flex h-full flex-col bg-white">
+      <div className="flex h-20 shrink-0 items-center gap-3.5 border-b border-slate-200 px-6">
+        <img src={LOGO_MARK} alt="" className="h-10 w-10 rounded-md object-contain" />
+        <div className="leading-tight">
+          <p className="text-base font-bold tracking-tight text-slate-950">BAZNAS</p>
+          <p className="mt-1 text-xs text-slate-500">System Management</p>
         </div>
       </div>
 
-      {/* User Footer */}
-      {user && (
-        <div className="border-t border-emerald-900/80 p-4">
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-900/50 px-3.5 py-2.5">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-white">{user.name}</p>
-              <p className="truncate text-[11px] text-emerald-300">{ROLE_LABELS[user.role]}</p>
+      <nav aria-label="Menu utama" className="flex-1 space-y-7 overflow-y-auto px-4 py-6" onClick={onNavigate}>
+        {SECTIONS.filter((section) => !section.adminOnly || isAdmin).map((section, i) => {
+          const items = section.items.filter((it) => !it.perm || perms.includes(it.perm));
+          if (items.length === 0) return null;
+          return (
+            <div key={section.label ?? i}>
+              {section.label && <p className="px-4 pb-3 text-xs font-medium text-slate-500">{section.label}</p>}
+              <div className="space-y-1.5">
+                {items.map((item) => (
+                  <ItemRow key={item.label} item={item} perms={perms} status={status} />
+                ))}
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                logout();
-                navigate("/login");
-              }}
-              className="rounded-lg p-1.5 text-emerald-200 transition hover:bg-emerald-800 hover:text-white"
-              title="Keluar"
-              aria-label="Keluar"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
+          );
+        })}
+      </nav>
+
+      <ProfileMenu />
     </div>
   );
+}
+
+export function AppShell({ children, title, actions, permohonanStatus }: AppShellProps) {
+  const [drawer, setDrawer] = useState(false);
+  const location = useLocation();
+  const refreshCounts = usePermohonanCounts((s) => s.refresh);
+
+  // the numbers beside the status links: fresh whenever a page opens, and every 30 seconds
+  useEffect(() => {
+    refreshCounts();
+    const timer = setInterval(refreshCounts, 30_000);
+    return () => clearInterval(timer);
+  }, [refreshCounts]);
+
+  useEffect(() => {
+    setDrawer(false);
+  }, [location.pathname]);
 
   return (
-    <div className="flex min-h-screen bg-slate-100 text-slate-900">
-      {/* Desktop Sidebar */}
-      <aside className="no-print hidden w-68 shrink-0 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block">
-        {sidebarContent}
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      {/* Desktop sidebar */}
+      <aside className="no-print fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-slate-200 lg:block">
+        <Sidebar status={permohonanStatus} />
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
+      {/* Phone: a slim bar with the menu button, the sidebar slides in */}
+      <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-5 lg:hidden">
+        <div className="flex items-center gap-3">
+          <img src={LOGO_MARK} alt="" className="h-8 w-8 rounded-md object-contain" />
+          <span className="text-sm font-bold text-slate-950">BAZNAS</span>
+        </div>
+        <button type="button" onClick={() => setDrawer(true)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100" aria-label="Buka menu">
+          <Menu className="h-5 w-5" />
+        </button>
+      </header>
+      {drawer && (
         <div className="no-print fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
-          <div
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
-            onClick={() => setMobileOpen(false)}
-          />
-          <div className="fixed inset-y-0 left-0 z-10 w-72 shadow-2xl">
+          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setDrawer(false)} />
+          <div className="absolute inset-y-0 left-0 w-72 max-w-[85vw] shadow-2xl">
+            <Sidebar onNavigate={() => setDrawer(false)} status={permohonanStatus} />
             <button
               type="button"
-              onClick={() => setMobileOpen(false)}
-              className="absolute top-4 right-4 rounded-lg p-1.5 text-emerald-100 hover:bg-emerald-800"
+              onClick={() => setDrawer(false)}
+              className="absolute top-5 right-3 rounded-md p-1.5 text-slate-400 hover:bg-slate-100"
               aria-label="Tutup menu"
             >
               <X className="h-5 w-5" />
             </button>
-            {sidebarContent}
           </div>
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col lg:pl-68">
-        {/* Top Bar */}
-        <header className="no-print sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 py-3.5 backdrop-blur-md sm:px-8">
-          <div className="flex items-center gap-3">
-            <div>
-              {title && (
-                <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
-                  {title}
-                </h1>
-              )}
-              {subtitle && <p className="text-xs text-slate-500 sm:text-sm">{subtitle}</p>}
+      {/* Page */}
+      <main className="min-w-0 lg:pl-72">
+        <div className="p-4 sm:p-6 lg:p-8">
+          {(title || actions) && (
+            <div className="mb-10 flex flex-wrap items-center justify-between gap-4">
+              {title && <h1 className="text-3xl font-bold tracking-tight text-slate-950">{title}</h1>}
+              {actions && <div className="flex items-center gap-3">{actions}</div>}
             </div>
-          </div>
-          <div className="flex items-center gap-3">
-            {actions}
-            {user && (
-              <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-900 ring-1 ring-emerald-200 sm:inline-flex">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                POV: {ROLE_LABELS[user.role]}
-              </span>
-            )}
-          </div>
-        </header>
-
-        <main className="flex-1 p-4 pb-28 sm:p-8 sm:pb-28 lg:pb-8">{children}</main>
-      </div>
-
-      {/* Bottom navigation on a phone, like WhatsApp: an icon and a label for each place; the active one sits in a pill */}
-      <nav
-        className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md lg:hidden"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-        aria-label="Navigasi bawah"
-      >
-        <ul className="mx-auto grid max-w-xl grid-cols-4">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <li key={item.to}>
-                <NavLink
-                  to={item.to}
-                  end={item.end}
-                  className="flex flex-col items-center gap-1 pt-2.5 pb-2 text-[11px] font-semibold"
-                >
-                  {({ isActive }) => (
-                    <>
-                      <span
-                        className={`flex h-8 w-16 items-center justify-center rounded-full transition-colors ${
-                          isActive ? "bg-emerald-100 text-emerald-900" : "text-slate-500"
-                        }`}
-                      >
-                        <Icon className="h-[22px] w-[22px]" strokeWidth={isActive ? 2.5 : 2} />
-                      </span>
-                      <span className={isActive ? "text-emerald-900" : "text-slate-500"}>
-                        {item.label}
-                      </span>
-                    </>
-                  )}
-                </NavLink>
-              </li>
-            );
-          })}
-          <li>
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="flex w-full flex-col items-center gap-1 pt-2.5 pb-2 text-[11px] font-semibold text-slate-500"
-              aria-label="Buka menu akun dan peran"
-            >
-              <span className="flex h-8 w-16 items-center justify-center rounded-full">
-                <CircleUserRound className="h-[22px] w-[22px]" />
-              </span>
-              <span>Akun</span>
-            </button>
-          </li>
-        </ul>
-      </nav>
+          )}
+          {children}
+        </div>
+      </main>
     </div>
   );
 }
