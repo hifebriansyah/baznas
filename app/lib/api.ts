@@ -8,7 +8,7 @@ const SIGNED_OUT_KEY = "pendis_baznas_signed_out_v1";
 export const DEFAULT_API_BASE =
   typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL
     ? String(import.meta.env.VITE_API_URL)
-    : "https://baznas-api.vercel.app";
+    : "https://api-baznas.situs.id";
 
 interface SessionData {
   token: string;

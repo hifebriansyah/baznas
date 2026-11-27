@@ -24,5 +24,10 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
   },
+  {
+    // the Cloudflare Worker (fetch, crypto, Response, ... are globals there) and its local runner
+    files: ["worker/**/*.{js,mjs}"],
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  },
   ...storybook.configs["flat/recommended"],
 );

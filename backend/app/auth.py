@@ -10,7 +10,7 @@ import os
 import secrets
 import time
 
-PBKDF2_ITERATIONS = 120_000
+PBKDF2_ITERATIONS = 100_000  # the most Cloudflare Workers allow (the Worker verifies these hashes)
 TOKEN_LIFETIME_SECONDS = 12 * 60 * 60  # one working day
 
 

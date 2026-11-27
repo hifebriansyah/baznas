@@ -4,7 +4,7 @@ Aplikasi web pendistribusian zakat, infak, dan sedekah (ZIS) untuk mendukung ope
 
 - **Web App (GitHub Pages + Cloudflare):** [https://baznas.situs.id](https://baznas.situs.id)
 - **UI Component Library (Storybook):** [https://baznas.situs.id/storybook/](https://baznas.situs.id/storybook/)
-- **Backend API (Vercel Python FastAPI):** [https://baznas-api.vercel.app](https://baznas-api.vercel.app)
+- **Backend API (Cloudflare Worker):** [https://api-baznas.situs.id](https://api-baznas.situs.id) (`worker/api.js`; alamat cadangan `baznas-api.hifebriansyah.workers.dev`)
 - **Database:** Cloudflare D1 (`baznas`, ID `17ac6602-09bf-43f7-ab31-38f072914b6a`)
 
 ## Fitur Utama (Sesuai PRD & Wireframe)
@@ -62,7 +62,15 @@ npm run build:local  # Build untuk Apache lokal di http://localhost/for-fun/bazn
 
 ## Backend & Migrasi
 
-Backend ada di `backend/` (FastAPI, Cloudflare D1 / SQLite). Perubahan skema (tabel `penerima_manfaat`, `jenis_dana`, `asnaf`, `program`, `role_permissions`, `user_permissions`, peran `admin`, kolom alamat domisili/usaha, jenis pemohon, kategori berkas `permohonan`) **harus dimigrasi sebelum deploy**:
+API-nya adalah **Cloudflare Worker** di `worker/api.js` (satu berkas, JavaScript, tanpa langkah build), membaca dan menulis D1 `baznas` lewat binding. Alamat, nama, binding D1 dan variabel ada di `worker/api.jsonc`.
+
+```bash
+python3 scripts/deploy_worker.py     # unggah Worker, binding D1, rahasia AUTH_SECRET, alamat workers.dev dan domain api-baznas.situs.id
+```
+
+Kunci Cloudflare dibaca dari `../.env` (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`). Token masuk dan format kata sandi tetap sama (HMAC-SHA256 dan PBKDF2-SHA256 100.000 putaran, batas Workers), jadi sesi dan akun lama tetap berlaku.
+
+Skema dan data tetap dikelola skrip Python di `backend/` (Worker tidak memigrasi database). Perubahan skema (tabel `penerima_manfaat`, `jenis_dana`, `asnaf`, `program`, `role_permissions`, `user_permissions`, peran `admin`, kolom alamat domisili/usaha, jenis pemohon, kategori berkas `permohonan`, kode status `mw`/`mk`) **harus dimigrasi sebelum deploy Worker**:
 
 ```bash
 cd backend
@@ -77,11 +85,11 @@ Setelah deploy, buat akun Admin pertama (tanpa itu tidak ada yang bisa mengelola
 ADMIN_PASSWORD='...' python -m app.create_admin admin "Nama Lengkap"
 ```
 
-Menjalankan API lokal untuk pengembangan:
+Menjalankan API lokal untuk pengembangan (Node 22+, SQLite, tanpa Cloudflare):
 
 ```bash
 cd backend
 AUTH_SECRET=dev SQLITE_PATH=/tmp/pendis.db .venv/bin/python -c "from app.seed import seed_data; seed_data()"
-AUTH_SECRET=dev SQLITE_PATH=/tmp/pendis.db .venv/bin/uvicorn app.main:app --port 8000
-VITE_API_URL=http://localhost:8000 npm run build:local   # frontend yang memakai API lokal
+cd .. && AUTH_SECRET=dev SQLITE_PATH=/tmp/pendis.db node worker/dev.mjs   # http://localhost:8787
+VITE_API_URL=http://localhost:8787 npm run build:local                   # frontend yang memakai API lokal
 ```

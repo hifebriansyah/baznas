@@ -3,11 +3,42 @@
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .auth import hash_password
 from .db import SCHEMA, get_db, migrate
-from .main import refresh
+
+# The same rule as REFRESH_SQL in worker/api.js (the API derives status and nominals from the data); the sample data uses it too.
+REFRESH_SQL = """
+UPDATE permohonan SET
+  nominal_rekomendasi = (SELECT CASE WHEN decision = 'rekomendasi' THEN nominal END FROM moderasi
+                         WHERE permohonan_id = ?1 AND role = 'wakil' ORDER BY id DESC LIMIT 1),
+  nominal_acc = (SELECT CASE WHEN decision = 'acc' THEN nominal END FROM moderasi
+                 WHERE permohonan_id = ?1 AND role = 'ketua' ORDER BY id DESC LIMIT 1),
+  status = CASE (SELECT decision FROM moderasi WHERE permohonan_id = ?1 AND role = 'ketua' ORDER BY id DESC LIMIT 1)
+    WHEN 'acc' THEN CASE
+      WHEN COALESCE(jenis_dana, '') <> '' AND tanggal_penyaluran IS NOT NULL
+           AND EXISTS (SELECT 1 FROM attachments WHERE permohonan_id = ?1 AND category = 'penyaluran')
+      THEN 'ar' ELSE 'ds' END
+    WHEN 'tolak' THEN 'dtk'
+    ELSE CASE (SELECT decision FROM moderasi WHERE permohonan_id = ?1 AND role = 'wakil' ORDER BY id DESC LIMIT 1)
+      WHEN 'rekomendasi' THEN 'mk'
+      WHEN 'tolak' THEN 'dtw'
+      ELSE CASE
+        WHEN COALESCE(catatan_assessment, '') <> ''
+             OR EXISTS (SELECT 1 FROM attachments WHERE permohonan_id = ?1 AND category = 'assessment')
+        THEN 'mw' ELSE 'aa' END
+    END
+  END,
+  updated_at = ?2
+WHERE id = ?1
+"""
+
+
+def refresh(permohonan_id: int) -> tuple[str, list]:
+    return REFRESH_SQL, [permohonan_id, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")]
+
 
 # Minimal valid 1x1 emerald PNG and minimal valid PDF for sample attachments
 SAMPLE_PNG = base64.b64decode(
